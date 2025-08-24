@@ -5,7 +5,7 @@ const nodemailer = require('nodemailer')
 const jwt = require('jsonwebtoken')
 const bodyParser = require("body-parser");
 require('dotenv').config()
-const {Client} = require('pg')
+const client = require("../db")
 const router = express.Router();
 const secretKey = "abc";
 router.use(bodyParser.json())
@@ -15,18 +15,6 @@ const generateOTP = ()=>{
     return Math.floor(100000+Math.random()*900000).toString();
 }
 
-const client = new Client({
-    user:process.env.DB_USER,
-    host:process.env.DB_HOST,
-    database:process.env.DB_NAME,
-    password:process.env.DB_PASSWORD,
-    port:process.env.DB_PORT
-})
-client.connect().then(()=>{
-    console.log("postgresql is connected");
-}).catch((err)=>{
-    console.log(err)
-})
 
 const sendOtpMail = async(toEmail,otp) =>{
     console.log("Sending OTP to:", toEmail); 
@@ -52,18 +40,19 @@ const sendOtpMail = async(toEmail,otp) =>{
 }
 router.post("/signup",async(req,res)=>{
     try{
-        const {email,password} = req.body;
-        if(!email || !password){
-            res.status(404).json({message:"error"})
+        const {name,email,password} = req.body;
+        if(!name || !email || !password){
+            res.status(410).json({message:"error"})
         }
         const hasPassword = await bcrypt.hash(password,10);
-        const data = await client.query('insert into public.details (email,password) values ($1,$2) RETURNING *',[email,hasPassword])
+        const data = await client.query('insert into public.details (name,email,password) values ($1,$2,$3) RETURNING *',[name,email,hasPassword])
         console.log(data.rows[0]);
         res.status(201).json({message:"success",user:data.rows[0]});
 
     }
     catch(err){
-        res.send("<h1>404 ERROR DOUND</h1>")
+        console.log(err);
+        res.status(409).json({message:"user already exits"});
     }
 
 })
@@ -151,6 +140,20 @@ router.post('/update-pass',async(req,res)=>{
     }
     catch(err){
         return res.status(404).json({message:'error'})
+    }
+})
+router.post("/email-check",async(req,res)=>{
+    const {email_id} = req.body;
+    try{
+        const data = await client.query('select email from public.details where email = $1',[email_id])
+        if(data.rows.length > 0){
+            return res.status(200).json({message:"User exits"})
+        }
+        else{
+            return res.status(404).json({message:"User not exits"})
+        }
+    }catch(err){
+        return res.status(500).json("some error")
     }
 })
 module.exports = router;
